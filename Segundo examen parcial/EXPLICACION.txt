@@ -1,0 +1,165 @@
+SEGUNDO EXAMEN PARCIAL - SIS 420 INTELIGENCIA ARTIFICIAL I
+Estudiante: Arduz Espada Juan Sebastian
+Repositorio: https://github.com/Sebillasxd2/SIS-420---IA
+
+
+==============================================================
+EJERCICIO 1: CLASIFICACION DE IMAGENES DEL RIO QUIRPINCHACA
+==============================================================
+
+1. QUE HICE
+
+Hice un programa que pone etiquetas a pedazos de fotos segun lo que se ve en ellos (basura, vegetacion, agua, etc.) y despues un modelo que clasifica esos pedazos. Para poner las etiquetas use aprendizaje no supervisado (KMeans) y para clasificar una red convolucional en PyTorch. Todo esta en el cuadernillo ejercicio1_clasificacion_imagenes.ipynb, que corre en Google Colab y lee las fotos de las dos carpetas de Drive.
+
+
+2. LOS DATOS
+
+- Dataset 1 (dataset quirpinchaca 02): 369 fotos de 9 companeros, en jpg y en heic (el formato del iPhone). Cada companero subio sus fotos en una carpeta con su nombre. En el cuadernillo los muestro como companero 1 a companero 9 para no publicar sus nombres en el repositorio. Los videos no los use porque el ejercicio habla de imagenes.
+- Dataset 2 (dataset quirpinchaca 03): 920 fotos jpg de 4096x3072 en una sola carpeta. Casi todas estan 3 o 4 veces (archivos "Copia de" y "Copia de Copia de"), en realidad son 270 fotos distintas.
+- Las fotos heic se abren con pillow-heif. Esa libreria solo sirve para leer ese formato, no es ningun modelo.
+- Las fotos de celular guardan la rotacion aparte (en el EXIF), por eso uso exif_transpose para enderezarlas.
+- Fotos repetidas: achique cada foto a 16x16 en gris y compare las miniaturas. Las repetidas tienen una diferencia de casi 0 y las fotos distintas estan a mas de 16, entonces con un umbral de 4 se separan bien. De 1289 fotos saque 686 repetidas (35 del dataset 1 y 651 del dataset 2) y quedaron 603 fotos unicas: 334 del dataset 1 y 269 del dataset 2. Esto lo hice antes de dividir los datos, porque si no la misma foto podia quedar en entrenamiento y en prueba.
+
+
+3. DECISIONES
+
+- Tamano de las imagenes: 603 fotos son pocas para entrenar una red. Por eso lleve todas las fotos a la misma escala (lado corto de 512 pixeles) y las corte en mosaicos de 128x128. Asi salen 12332 imagenes y cada mosaico cubre mas o menos la misma area en todas las fotos. En 128x128 entra un objeto principal: un monton de basura, un arbusto, un pedazo de muro.
+- Para la red reduzco los mosaicos a 64x64 para que entrene mas rapido.
+- Clases: las decidi mirando los grupos de KMeans (punto 4). Quedaron 6: agua, basura, construccion (muros, puentes, barandas, tubos y casas), ramas_secas (ramas y pasto seco), tierra (suelo pelado, grava y piedras) y vegetacion (arboles y arbustos verdes).
+- El cielo salio en un grupo propio, pero solo son 47 mosaicos. Es muy poco para entrenar y para medir, por eso lo descarte. Las personas tambien salieron en un grupo y tambien lo descarte.
+- Los grupos que mezclan varias cosas (por ejemplo mitad arbustos verdes y mitad secos, o laderas con un poco de todo) tambien los descarte. La regla fue: si mas o menos 6 de cada 10 mosaicos del grupo son de una misma cosa, le pongo ese nombre; si no, el grupo se descarta.
+- Dividi por foto y no por mosaico: 64% de las fotos para entrenamiento, 16% para validacion y 20% para prueba (385, 97 y 121 fotos). Si dividia por mosaico, pedazos casi iguales de una misma foto quedaban en entrenamiento y en prueba y la exactitud salia inflada.
+
+
+4. ETIQUETADO CON APRENDIZAJE NO SUPERVISADO
+
+- Probe dos formas de describir cada mosaico para KMeans:
+  Opcion A: los pixeles del mosaico reducido a 32x32 (3072 numeros), como hace el cuadernillo con los digitos. KMeans agrupa por color y brillo: junta la sombra con la basura oscura y la vegetacion con la tierra.
+  Opcion B: pasar cada mosaico por la red inception_v3 ya entrenada (transfer learning, como en ejemplo_basura) y usar los 2048 numeros que salen antes de su ultima capa. Para eso cambie la capa fc por un nn.Sequential vacio (en ejemplo_basura se cambia por un nn.Sequential con una Linear de 2048 a las clases). Aqui los grupos si salen por objeto: basura, agua, muros, vegetacion, tierra, cielo.
+  Me quede con la opcion B. En el cuadernillo estan las dos con 10 grupos para comparar.
+- Silhouette: lo calcule para k de 2 a 15. Sale muy bajo en todos (el maximo es 0.07 con k=2 y k=3 y baja hasta 0.03 con k=15), o sea los mosaicos no forman grupos bien separados, pasan poco a poco de una cosa a otra. Por eso no elegi las clases con el silhouette.
+- Igual que en el cuadernillo de aprendizaje semisupervisado (50 grupos para 10 digitos), use KMeans con 50 grupos para que cada grupo salga mas puro. Saque el mosaico mas cercano a cada centroide (la imagen representativa) y mire 10 mosaicos al azar de cada grupo. Con eso le puse nombre a cada grupo (la lista nombres_grupos va en el mismo orden que la grilla de representantes). Para que el nombre no dependa de una sola opinion, cada grupo lo nombraron por separado tres revisores (use asistentes de IA, como permite el examen) y se quedo el nombre con mas votos. En 43 de los 50 grupos los tres coincidieron.
+- Propagacion de etiquetas: cada mosaico recibe el nombre de su grupo. De 12332 mosaicos, 7830 quedaron con etiqueta y 4502 se descartaron.
+- Aparte (fuera del cuadernillo) probe que si las caracteristicas cambian un poquito, como puede pasar entre la GPU de Colab y una CPU, KMeans da exactamente los mismos grupos, asi que los nombres siguen sirviendo. Si algun dia salieran distintos, hay que volver a mirar la grilla de representantes.
+
+
+5. MODELOS
+
+- Linea base: regresion logistica con los pixeles de 32x32, como en el cuadernillo de no supervisado. Le quite multi_class="ovr" porque en la version nueva de scikit-learn ese parametro ya no existe.
+- Red convolucional, como la de pytorch_save: 4 bloques de Conv2d + ReLU + MaxPool2d (con 32, 64, 128 y 256 filtros), Dropout de 0.5 y una capa Linear al final.
+- Dataset propio con DataLoader. Aumento de datos con albumentations solo en entrenamiento (recorte al azar de 112x112 y volteo horizontal). Normalizacion con la media y la desviacion de cada canal, sacadas solo del entrenamiento.
+- CrossEntropyLoss, Adam con lr de 0.001 y StepLR que baja el lr a la decima parte en la epoca 15. Entrene 30 epocas y me quede con los pesos de la mejor epoca en validacion.
+- Mi primera version tenia 3 bloques, sin normalizar y sin StepLR, y la exactitud de validacion saltaba mucho de una epoca a otra. Con los cambios mejoro unos 3 puntos y la validacion se estabilizo.
+
+
+6. RESULTADOS EN PRUEBA
+
+Estos numeros comparan contra las etiquetas que puso KMeans en las fotos de prueba (1594 mosaicos de 121 fotos que el modelo nunca vio).
+- Red convolucional: 77.5% de exactitud y F1 promedio de 0.72.
+- Regresion logistica: 45.8% de exactitud y F1 promedio de 0.36. Se sobreajusta mucho: en entrenamiento saca 87%.
+- Si siempre dijera la clase mas comun (basura) sacaria 44%.
+- F1 por clase de la red: basura 0.84, vegetacion 0.82, construccion 0.72, agua 0.71, tierra 0.70 y ramas_secas 0.54.
+- Donde mas se equivoca: confunde ramas secas con vegetacion (arbustos medio secos) y con basura (pasto seco con basura encima). Son justo las cosas que en las fotos aparecen mezcladas.
+
+
+7. REVISION DE 200 MOSAICOS DE PRUEBA
+
+Las etiquetas de KMeans tambien tienen errores, entonces medir solo contra ellas no dice cuanto acierta el modelo de verdad. Por eso se revisaron uno por uno 200 mosaicos de las fotos de prueba elegidos al azar, poniendo la clase que se ve. Igual que con los grupos, cada mosaico lo miraron por separado tres revisores (asistentes de IA) y se quedo la clase con mas votos. En 179 de los 200 coincidieron los tres. 7 no tenian una clase clara (personas, cielo, sombras) y quedaron 193.
+- De esos 193, KMeans solo le habia puesto etiqueta a 123. Los otros eran de grupos que descarte.
+- En los 123 que KMeans etiqueto: las etiquetas de KMeans coinciden con la revision en 81%, la red en 76% y la regresion logistica en 48%.
+- En los 193: la red acierta 65% y la regresion logistica 42%. Aqui la red lo hace peor porque entran los mosaicos que KMeans descarto por ser mezclas, que son los mas dificiles.
+- F1 por clase de la red contra la revision: vegetacion 0.79, basura 0.74, construccion 0.60, ramas_secas 0.43 y tierra 0.39. La tierra es la mas dificil: muchas veces la red dice basura cuando hay algun papel o plastico encima de la tierra. De agua solo salieron 2 mosaicos en la muestra.
+
+
+8. APRENDIZAJE ACTIVO
+
+- Busque los 50 mosaicos de entrenamiento donde la red tenia menos confianza. En esos la probabilidad mas alta entre las 6 clases era de 0.28 a 0.38, o sea la red dudaba entre varias clases.
+- Se revisaron de la misma forma (tres asistentes de IA y una revision mas para desempatar): 20 tenian bien la etiqueta, a 26 se les corrigio la clase (por ejemplo pasto verde que KMeans habia puesto como basura) y 4 no tenian una clase clara (una pierna, un dedo, sombras), asi que se sacaron del entrenamiento.
+- Volvi a entrenar la red desde cero con las etiquetas corregidas.
+- Antes: 77.5% en prueba y 64.8% contra la revision. Despues: 78.7% en prueba y 67.4% contra la revision. El F1 promedio paso de 0.72 a 0.74.
+- Mejoro un poco, pero hay que tomarlo con cuidado: se corrigieron 30 de 5014 mosaicos de entrenamiento y parte de la diferencia puede ser porque cada entrenamiento empieza distinto.
+- F1 por clase del modelo final en prueba: basura 0.84, vegetacion 0.83, tierra 0.74, construccion 0.74, agua 0.71 y ramas_secas 0.56.
+- El modelo final es el de despues del aprendizaje activo.
+
+
+9. PRUEBAS FINALES
+
+- Guarde el modelo con torch.save, lo cargue en una red nueva con load_state_dict y da la misma exactitud.
+- La funcion clasificar_foto(ruta, modelo) recibe cualquier foto, la lleva a la misma escala, la corta en mosaicos, clasifica cada uno y pinta encima de la foto la clase y la probabilidad. La probe con 4 fotos de prueba que el modelo nunca vio.
+
+
+10. CONCLUSIONES
+
+- Para etiquetar, lo que mas sirvio fue describir los mosaicos con la red preentrenada: con los pixeles KMeans agrupa por color y con inception_v3 agrupa por objeto.
+- El silhouette bajo muestra que en estas fotos las cosas no estan separadas, la basura esta mezclada con pasto, ramas y tierra. Por eso use muchos grupos, los mire uno por uno y descarte los mezclados. Asi las etiquetas automaticas salieron bien en 4 de cada 5 mosaicos que etiqueto KMeans.
+- Agregar el dataset 2 ayudo: con solo el dataset 1 la red llegaba a 72% en prueba y con los dos datasets llega a 78.7%.
+- La red convolucional es mucho mejor que la regresion logistica: 78.7% contra 45.8% en prueba, y 67% contra 42% en la revision de mosaicos.
+- Las clases mas faciles son basura y vegetacion. La mas dificil es ramas secas, porque en las fotos casi siempre aparece mezclada con vegetacion verde, tierra y basura.
+- Para mejorar: revisar a mano mas mosaicos, sobre todo de agua (salieron muy pocos), y probar mosaicos mas chicos para que cada uno tenga un solo objeto.
+
+
+==============================================================
+EJERCICIO 2: SAPOS Y RANAS CON APRENDIZAJE POR REFUERZO
+==============================================================
+
+1. EL JUEGO
+
+Lo registre con la univ. Alejandra Terceros: Sapos y ranas (Toads and Frogs). Explicacion del juego: https://en.wikipedia.org/wiki/Toads_and_Frogs
+
+- Es una fila de casillas. Los sapos (S) empiezan a la izquierda y las ranas (R) a la derecha. Use 9 casillas, las mismas que tiene el tres en raya: SSS___RRR.
+- Los sapos solo avanzan hacia la derecha y las ranas solo hacia la izquierda.
+- En su turno cada jugador mueve una de sus piezas una casilla hacia adelante si esta vacia, o salta una sola pieza del rival si justo detras hay una casilla vacia. No se puede saltar una pieza propia ni dos piezas juntas.
+- Pierde el que en su turno no puede mover. No hay empates. Empiezan los sapos.
+
+
+2. COMO LO PROGRAME
+
+Segui la estructura del cuadernillo de Q-learning y SARSA de la materia (el de la cuadricula de 4x4):
+- jugadas_validas y mover son las reglas del juego.
+- Environment es el entorno. El agente juega con un lado (sapos o ranas) y el rival es parte del entorno y juega al azar. step(accion) hace la jugada del agente y despues la del rival, y devuelve el nuevo tablero, la recompensa y si termino la partida.
+- Recompensa: +1 si el agente gana, -1 si pierde y 0 mientras la partida sigue.
+- El estado es el tablero escrito como texto (por ejemplo SS_S_R_RR) y la accion es la casilla de la pieza que se mueve (de 0 a 8).
+- La tabla Q es un diccionario (defaultdict, como en el tutorial de blackjack): para cada tablero guarda 9 valores, uno por casilla. Solo se toman en cuenta las casillas que tienen una jugada valida.
+- Learner es el agente al azar y tiene la politica epsilon-greedy: con probabilidad epsilon explora (jugada al azar) y si no, elige la jugada con el Q mas alto (si hay empate, una al azar entre las mejores). Epsilon empieza en 1 y baja en linea recta hasta 0.05 en la mitad del entrenamiento, como en el tutorial de blackjack.
+- QLearner actualiza con la formula de Q-learning: Q(s,a) = Q(s,a) + alpha * (r + gamma * max Q(s',a') - Q(s,a)). Si la partida termino, el objetivo es solo r.
+- SARSALearner es igual, pero en vez del maximo usa el Q de la jugada que de verdad va a hacer en el siguiente tablero.
+- run_agent entrena 20000 partidas. Antes de empezar y cada 250 partidas juega 500 partidas sin explorar para ver cuantas gana.
+- Use alpha = 0.1 y gamma = 0.9.
+
+
+3. RESULTADOS (2000 partidas contra el rival al azar, sin explorar)
+
+- Sapos al azar: ganan 74.8%. Los sapos empiezan y contra un rival al azar eso les da ventaja.
+- Sapos con Q-learning: 98.6%.
+- Sapos con SARSA: 99.2%.
+- Ranas al azar: 27.9%.
+- Ranas con Q-learning: 100%.
+- La tabla Q termina con unos 340 tableros. Aprende rapido: antes de las 2500 partidas ya gana mas del 95%.
+- Factor de descuento: con gamma 0.1 gana 93.7% y con 0.5, 0.9 y 0.99 gana entre 98.5% y 99%. La unica recompensa llega al final de la partida, entonces con un gamma muy chico el agente casi no la ve desde las primeras jugadas y aprende peor.
+- En la tabla Q se ve lo que aprendio: hay jugadas con valor -1 (las que hacen perder seguro) y jugadas con valor cerca de 1 (las que hacen ganar).
+- Cuando juegan el agente de los sapos contra el de las ranas, ganan las ranas. Con este tablero el que empieza pierde si el otro juega perfecto. Por eso el agente de las ranas llega al 100% contra el azar y el de los sapos se queda cerca del 99%: a veces el rival al azar juega justo las jugadas perfectas.
+
+
+4. PRUEBAS
+
+- Una partida del agente contra el rival al azar, tablero por tablero.
+- Una partida agente contra agente.
+- jugar_contra_agente(humano='S') sirve para jugar contra el agente escribiendo la casilla de la pieza con input(). Si uno juega con los sapos le toca contra el agente de las ranas, y al reves con humano='R'.
+
+
+5. CONCLUSIONES
+
+- Para un juego de este tamano alcanza con una tabla Q, porque tiene pocos cientos de tableros.
+- El agente pasa de ganar 75% (jugando al azar) a casi 99% con los sapos, y de 28% a 100% con las ranas.
+- Q-learning y SARSA dan casi lo mismo en este juego.
+- Conviene un gamma alto porque la recompensa llega recien al final de la partida.
+
+
+==============================================================
+ARCHIVOS
+==============================================================
+
+- ejercicio1_clasificacion_imagenes.ipynb: cuadernillo del ejercicio 1 para Google Colab (codigo sin comentarios). Necesita las dos carpetas (dataset quirpinchaca 02 y 03) en Mi unidad de Drive. Los resultados que se ven guardados en el cuadernillo salieron de correrlo completo en mi computadora sin GPU (sin contar las pausas para etiquetar tardo unos 80 minutos). En algunas figuras pixele las caras de los companeros que salian en los mosaicos, para no publicarlas en el repositorio.
+- ejercicio2_sapos_y_ranas.ipynb: cuadernillo del ejercicio 2 para Google Colab (codigo sin comentarios). No necesita datos y tarda unos 2 minutos.
+- mosaicos_etiquetados.csv: la etiqueta que le puso KMeans a cada mosaico (nombre del mosaico, foto, fila, columna y clase).
+- EXPLICACION.txt: este archivo.
