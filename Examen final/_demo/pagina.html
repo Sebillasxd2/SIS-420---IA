@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>SIS420: la IA jugando en vivo</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+header{padding:18px 26px;border-bottom:1px solid #30363d;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+h1{font-size:21px;margin:0;font-weight:600}
+.sub{color:#8b949e;font-size:14px}
+nav{margin-left:auto;display:flex;gap:8px}
+nav button{font:600 15px/1 inherit;padding:11px 20px;border-radius:8px;border:1px solid #30363d;background:#161b22;color:#e6edf3;cursor:pointer}
+nav button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+main{padding:22px 26px 60px}
+.oculto{display:none}
+.barra{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+.barra button,.barra input,.barra select{font:600 15px/1 inherit;padding:10px 16px;border-radius:8px;border:1px solid #30363d;background:#161b22;color:#e6edf3;cursor:pointer}
+.barra input{width:110px;cursor:text;font-weight:400}
+.barra button:hover{border-color:#58a6ff}
+.barra button.activo{background:#238636;border-color:#238636;color:#fff}
+.barra button:disabled{opacity:.45;cursor:default}
+.barra .sep{width:1px;height:28px;background:#30363d;margin:0 4px}
+.grid{display:grid;grid-template-columns:minmax(360px,1fr) minmax(330px,420px);gap:22px;align-items:start}
+.caja{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:16px}
+.caja h2{margin:0 0 12px;font-size:15px;letter-spacing:.4px;text-transform:uppercase;color:#8b949e;font-weight:600}
+#lienzo{width:100%;max-width:640px;margin:0 auto;background:#fff;border-radius:10px;display:block;image-rendering:pixelated}
+.dato{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #21262d;font-size:15px}
+.dato:last-child{border:0}
+.dato b{font-weight:600}
+.grande{font-size:30px;font-weight:700;letter-spacing:-.5px}
+.verde{color:#3fb950}.rojo{color:#f85149}.azul{color:#58a6ff}.ambar{color:#d29922}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 6px;text-align:center;border-bottom:1px solid #21262d}
+th{color:#8b949e;font-weight:600;font-size:13px}
+td.max{background:#163a22;color:#3fb950;font-weight:700;border-radius:6px}
+td.tomada{outline:2px solid #f85149;outline-offset:-2px;border-radius:6px}
+.pol{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:4px}
+.pol div{aspect-ratio:1;display:flex;align-items:center;justify-content:center;flex-direction:column;border-radius:7px;background:#21262d;font-size:21px;font-weight:700;position:relative}
+.pol div span{position:absolute;top:3px;left:5px;font-size:11px;color:#8b949e;font-weight:600}
+.pol div.aqui{background:#1f6feb;color:#fff}
+.pol div.chico{font-size:12px}
+#log{max-height:260px;overflow:auto;position:relative;font:13px/1.7 ui-monospace,Consolas,monospace;color:#8b949e}
+#log div{padding:1px 0}
+#log div.ahora{color:#e6edf3;background:#21262d;border-radius:4px;padding-left:6px}
+.prenda{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap}
+.prenda img.foto{width:230px;image-rendering:pixelated;background:#fff;border-radius:10px}
+.probas{flex:1;min-width:300px}
+.fila{display:grid;grid-template-columns:96px 1fr 62px;gap:10px;align-items:center;margin-bottom:5px;font-size:14px}
+.fila .pista{background:#21262d;height:17px;border-radius:5px;overflow:hidden}
+.fila .pista i{display:block;height:100%;background:#1f6feb}
+.fila.top .pista i{background:#3fb950}
+.fila.real{color:#d29922;font-weight:600}
+.tira{display:flex;gap:10px;overflow-x:auto;padding-bottom:8px}
+.gr{background:#0d1117;border:1px solid #30363d;border-radius:10px;padding:10px;min-width:150px;text-align:center}
+.gr img.c{width:108px;image-rendering:pixelated;background:#fff;border-radius:7px}
+.gr .ms{display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:8px}
+.gr .ms img{width:100%;image-rendering:pixelated;background:#fff;border-radius:3px}
+.gr b{display:block;margin-top:7px;font-size:14px}
+.gr small{color:#8b949e;font-size:12px}
+.aviso{background:#21262d;border-left:3px solid #d29922;padding:11px 15px;border-radius:7px;color:#c9d1d9;font-size:14px;margin-bottom:18px}
+#rParecidas img{width:62px;image-rendering:pixelated;background:#fff;border-radius:5px}
+.gr .ms5{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin-top:6px}
+.gr .ms5 img{width:100%;image-rendering:pixelated;background:#fff;border-radius:3px}
+.gr .et{font-size:11px;color:#8b949e;margin-top:6px;text-align:left}
+@media (max-width:1100px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>SIS420: la inteligencia artificial trabajando en vivo</h1>
+    <div class="sub">Los dos modelos de mis cuadernillos, ya entrenados, corriendo en esta maquina</div>
+  </div>
+  <nav>
+    <button id="tab1" class="on" onclick="tab(1)">1. El taxi</button>
+    <button id="tab2" onclick="tab(2)">2. La ropa</button>
+  </nav>
+</header>
+
+<main>
+<section id="v1">
+  <div class="barra">
+    <button id="bEnt" class="activo" onclick="modo('entrenado')">Taxi entrenado</button>
+    <button id="bAzar" onclick="modo('azar')">Taxi al azar</button>
+    <div class="sep"></div>
+    Semilla <input id="semilla" type="number" value="8">
+    <button onclick="nuevo()">Nuevo viaje</button>
+    <div class="sep"></div>
+    <button id="bPaso" onclick="paso()">Un paso</button>
+    <button id="bJugar" onclick="jugar()">Jugar solo</button>
+    <button onclick="volver()">Volver al inicio</button>
+    <span class="sub">viajes largos para mostrar: 8, 11, 14</span>
+  </div>
+  <div id="avisoTaxi" class="aviso"></div>
+  <div class="grid">
+    <div>
+      <div class="caja">
+        <h2>El mapa</h2>
+        <img id="lienzo" alt="taxi">
+      </div>
+      <div class="caja" style="margin-top:18px">
+        <h2>Lo que fue haciendo</h2>
+        <div id="log"></div>
+      </div>
+    </div>
+    <div>
+      <div class="caja">
+        <h2>Donde esta ahora</h2>
+        <div class="dato"><span>Paso</span><b id="dPaso">0</b></div>
+        <div class="dato"><span>Estado (de 0 a 499)</span><b id="dEstado">0</b></div>
+        <div class="dato"><span>Taxi en fila y columna</span><b id="dPos">0, 0</b></div>
+        <div class="dato"><span>Pasajero</span><b id="dPas">...</b></div>
+        <div class="dato"><span>Destino</span><b id="dDest">...</b></div>
+        <div class="dato"><span>Ultima recompensa</span><b id="dRec">...</b></div>
+        <div class="dato"><span>Recompensa acumulada</span><b id="dTot" class="grande">0</b></div>
+      </div>
+      <div class="caja" style="margin-top:18px">
+        <h2>La fila de la tabla Q para este estado</h2>
+        <table id="tq"></table>
+        <div class="sub" style="margin-top:9px">La casilla verde es el numero mas grande de la fila, y esa es la accion que elige. El borde rojo marca la que de verdad se tomo.</div>
+      </div>
+      <div class="caja" style="margin-top:18px">
+        <h2>El plan que aprendio para este viaje</h2>
+        <div id="pol" class="pol"></div>
+        <div class="sub" style="margin-top:9px">En cada casilla del mapa, la accion que la tabla Q dice que conviene ahora mismo. El azul es donde esta el taxi.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="v2" class="oculto">
+  <div class="barra">
+    <button onclick="otra()">Otra prenda</button>
+    <button onclick="rafaga()">Diez seguidas</button>
+    <div class="sep"></div>
+    <span class="sub" id="marcador"></span>
+  </div>
+  <div class="aviso">Aca no hay etiquetas en ninguna parte. KMeans armo los grupos mirando solo los pixeles. Los nombres aparecen despues, cuando reviso que cayo dentro de cada grupo.</div>
+  <div class="caja">
+    <h2>Una prenda que KMeans nunca vio</h2>
+    <div class="prenda">
+      <div style="text-align:center">
+        <img id="rFoto" class="foto" alt="prenda">
+        <div style="margin-top:10px" class="sub">lo que es de verdad</div>
+        <div id="rReal" class="grande ambar">...</div>
+      </div>
+      <div class="probas">
+        <div class="dato"><span>Grupo al que la manda KMeans</span><b id="rGrupo">...</b></div>
+        <div class="dato"><span>Distancia al centro de ese grupo</span><b id="rDist">...</b></div>
+        <div class="dato"><span>Lo que mas cae en ese grupo</span><b id="rDom" class="grande">...</b></div>
+        <div class="dato"><span>Pureza del grupo</span><b id="rPur">...</b></div>
+        <div style="margin:18px 0 9px" class="sub">Las siete mas parecidas dentro de su grupo</div>
+        <div id="rParecidas" class="tira"></div>
+        <div class="sub" id="rIguales" style="margin-top:9px"></div>
+      </div>
+      <div style="text-align:center">
+        <div class="sub">centro de su grupo</div>
+        <img id="rCentro" style="width:120px;image-rendering:pixelated;background:#fff;border-radius:8px" alt="centro">
+        <div class="sub" style="margin-top:14px">la representativa mas cercana</div>
+        <img id="rRep" style="width:120px;image-rendering:pixelated;background:#fff;border-radius:8px" alt="rep">
+        <div id="rRepN" class="sub" style="margin-top:6px">...</div>
+      </div>
+    </div>
+  </div>
+  <div class="caja" style="margin-top:18px">
+    <h2>Los diez grupos que armo KMeans sin etiquetas</h2>
+    <div id="tira" class="tira"></div>
+    <div class="sub" style="margin-top:9px">Arriba las cinco mas tipicas de cada grupo, las mas cercanas al centro. Abajo las cinco mas raras, las que quedaron mas lejos.</div>
+  </div>
+  <div class="caja" style="margin-top:18px">
+    <h2>Que tan limpios quedaron los grupos</h2>
+    <table id="tex"></table>
+    <div class="sub" id="resumen" style="margin-top:11px;color:#c9d1d9"></div>
+  </div>
+</section>
+</main>
+
+<script>
+var MODO='entrenado', EP=null, K=0, TIMER=null, ACC=[];
+var MAPA={'v':'\u2193','^':'\u2191','>':'\u2192','<':'\u2190','P':'REC','D':'DEJ'};
+
+function tab(n){
+  document.getElementById('v1').classList.toggle('oculto', n!==1);
+  document.getElementById('v2').classList.toggle('oculto', n!==2);
+  document.getElementById('tab1').classList.toggle('on', n===1);
+  document.getElementById('tab2').classList.toggle('on', n===2);
+  if(n===2 && !document.getElementById('tira').children.length){ cargarGrupos(); otra(); }
+}
+function modo(m){
+  MODO=m;
+  document.getElementById('bEnt').classList.toggle('activo', m==='entrenado');
+  document.getElementById('bAzar').classList.toggle('activo', m==='azar');
+  nuevo();
+}
+function nuevo(){
+  pararTimer();
+  var s=document.getElementById('semilla').value||'2026';
+  document.getElementById('avisoTaxi').textContent='Calculando el viaje...';
+  fetch('/api/taxi?semilla='+s+'&modo='+MODO).then(function(r){return r.json()}).then(function(d){
+    EP=d; K=0; ACC=d.acciones; pintarLog(); pintar();
+    var txt;
+    if(d.modo==='entrenado'){
+      txt='Taxi entrenado: '+d.n+' pasos, recompensa total '+d.total+(d.llego?', dejo al pasajero en su destino.':', no llego.');
+    } else {
+      txt='Taxi al azar: '+d.n+' pasos, recompensa total '+d.total+(d.llego?', llego de pura suerte.':', se quedo sin tiempo y nunca llego.');
+    }
+    document.getElementById('avisoTaxi').textContent=txt;
+  });
+}
+function volver(){ pararTimer(); K=0; pintar(); }
+function paso(){ if(!EP) return; if(K<EP.pasos.length-1){K++; pintar();} }
+function pararTimer(){ if(TIMER){clearInterval(TIMER); TIMER=null;} document.getElementById('bJugar').textContent='Jugar solo'; }
+function jugar(){
+  if(!EP) return;
+  if(TIMER){ pararTimer(); return; }
+  document.getElementById('bJugar').textContent='Pausa';
+  var v = EP.modo==='azar' ? 90 : 650;
+  TIMER=setInterval(function(){
+    if(K>=EP.pasos.length-1){ pararTimer(); return; }
+    K++; pintar();
+  }, v);
+}
+function pintarLog(){
+  var h='';
+  for(var i=0;i<EP.pasos.length;i++){
+    var p=EP.pasos[i];
+    if(i===0) h+='<div data-i="0">0. arranca</div>';
+    else h+='<div data-i="'+i+'">'+i+'. '+p.accion+'  recompensa '+p.recompensa+'  total '+p.total+(p.fuente==='dado'?'  (dado)':'')+'</div>';
+  }
+  document.getElementById('log').innerHTML=h;
+}
+function pintar(){
+  var p=EP.pasos[K];
+  document.getElementById('lienzo').src=p.foto;
+  document.getElementById('dPaso').textContent=K+' de '+(EP.pasos.length-1);
+  document.getElementById('dEstado').textContent=p.estado;
+  document.getElementById('dPos').textContent=p.fila+', '+p.col;
+  document.getElementById('dPas').textContent=p.pasajero;
+  document.getElementById('dDest').textContent=p.destino;
+  var r=document.getElementById('dRec');
+  r.textContent = p.recompensa===null ? 'todavia nada' : p.recompensa;
+  r.className = p.recompensa===null ? '' : (p.recompensa>0?'verde':(p.recompensa<-5?'rojo':''));
+  var t=document.getElementById('dTot');
+  t.textContent=p.total;
+  t.className='grande '+(p.total>=0?'verde':(p.total<-50?'rojo':'ambar'));
+
+  var sig = EP.pasos[K+1];
+  var tomada = sig ? ACC.indexOf(sig.accion) : -1;
+  var h='<tr>';
+  for(var i=0;i<ACC.length;i++) h+='<th>'+ACC[i]+'</th>';
+  h+='</tr><tr>';
+  for(var i=0;i<p.q.length;i++){
+    var cl=(i===p.mejor?'max':'')+(i===tomada?' tomada':'');
+    h+='<td class="'+cl+'">'+p.q[i].toFixed(2)+'</td>';
+  }
+  h+='</tr>';
+  document.getElementById('tq').innerHTML=h;
+
+  var g='';
+  for(var f=0;f<5;f++) for(var c=0;c<5;c++){
+    var o=p.politica[f][c];
+    var fl=MAPA[o.flecha];
+    var aqui=(f===p.fila&&c===p.col)?' aqui':'';
+    var chico=(fl.length>1)?' chico':'';
+    g+='<div class="'+aqui+chico+'" title="'+o.accion+', valor '+o.valor+'"><span>'+(o.letra||'')+'</span>'+fl+'</div>';
+  }
+  document.getElementById('pol').innerHTML=g;
+
+  var nodos=document.getElementById('log').children;
+  for(var i=0;i<nodos.length;i++) nodos[i].className = (i===K?'ahora':'');
+  var lg=document.getElementById('log');
+  if(nodos[K]) lg.scrollTop=Math.max(0, nodos[K].offsetTop - lg.clientHeight/2);
+}
+
+var CAEN=0, VISTAS=0;
+function otra(){
+  fetch('/api/prenda').then(function(r){return r.json()}).then(function(d){
+    if(d.error){ alert(d.error); return; }
+    document.getElementById('rFoto').src=d.imagen;
+    document.getElementById('rReal').textContent=d.real;
+    document.getElementById('rGrupo').textContent='grupo '+d.grupo;
+    document.getElementById('rDist').textContent=d.distancia;
+    var dm=document.getElementById('rDom');
+    dm.textContent=d.dominante;
+    dm.className='grande '+(d.cae_bien?'verde':'rojo');
+    document.getElementById('rPur').textContent=Math.round(d.pureza*100)+'%';
+    document.getElementById('rCentro').src=d.centroide;
+    document.getElementById('rRep').src=d.rep;
+    document.getElementById('rRepN').textContent='la numero '+d.rep_n+' de las 50, resulto ser '+d.rep_nombre;
+    var h='';
+    for(var i=0;i<d.parecidas.length;i++) h+='<img src="'+d.parecidas[i]+'" title="'+d.parecidas_nombres[i]+'">';
+    document.getElementById('rParecidas').innerHTML=h;
+    document.getElementById('rIguales').textContent='De esas siete, '+d.iguales+' son de verdad la misma prenda: '+d.parecidas_nombres.join(', ');
+    VISTAS++; if(d.cae_bien) CAEN++;
+    document.getElementById('marcador').textContent='Cayo en el grupo de su propia prenda '+CAEN+' de '+VISTAS+' veces';
+  });
+}
+function rafaga(){
+  var n=0;
+  var t=setInterval(function(){ otra(); n++; if(n>=10) clearInterval(t); }, 850);
+}
+function cargarGrupos(){
+  fetch('/api/grupos').then(function(r){return r.json()}).then(function(d){
+    if(d.error){ alert(d.error); return; }
+    var h='';
+    for(var i=0;i<d.grupos.length;i++){
+      var g=d.grupos[i], ti='', ra='';
+      for(var j=0;j<g.tipicas.length;j++) ti+='<img src="'+g.tipicas[j]+'">';
+      for(var j=0;j<g.raras.length;j++) ra+='<img src="'+g.raras[j]+'">';
+      h+='<div class="gr" style="min-width:190px"><img class="c" src="'+g.centroide+'"><b>grupo '+g.grupo+'</b><small>'+g.dominante+', pureza '+Math.round(g.pureza*100)+'%</small><div class="et">mas tipicas</div><div class="ms5">'+ti+'</div><div class="et">mas raras</div><div class="ms5">'+ra+'</div></div>';
+    }
+    document.getElementById('tira').innerHTML=h;
+    var t='<tr><th>grupo</th><th>lo que mas cayo</th><th>imagenes</th><th>pureza</th></tr>';
+    for(var i=0;i<d.grupos.length;i++){
+      var g=d.grupos[i];
+      t+='<tr><td>'+g.grupo+'</td><td>'+g.dominante+'</td><td>'+g.cuenta+'</td><td>'+Math.round(g.pureza*100)+'%</td></tr>';
+    }
+    document.getElementById('tex').innerHTML=t;
+    document.getElementById('resumen').textContent='Pureza promedio con 10 grupos: '+(d.pureza10*100).toFixed(1)+'%. Subiendo a 50 grupos sube a '+(d.pureza50*100).toFixed(1)+'%, y '+d.altos50+' de esos 50 pasan el 80%. Inercia por imagen: '+d.inercia+'. Todo esto salio sin usar una sola etiqueta.';
+  });
+}
+nuevo();
+</script>
+</body>
+</html>
